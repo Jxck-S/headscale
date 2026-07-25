@@ -558,6 +558,8 @@ func TestExplainPlacesDuplicateKeys(t *testing.T) {
 		"tagOwners":                      {`{"tagOwners":{%s}}`, "tag:", `[]`},
 		"grants/*/app":                   {`{"grants":[{"src":["*"],"dst":["*"],"app":{%s}}]}`, "example.com/", `[]`},
 		"grants/*/app/*/*":               {`{"grants":[{"src":["*"],"dst":["*"],"app":{"example.com/cap":[{%s}]}}]}`, "", `1`},
+		"nodeAttrs/*/app":                {`{"nodeAttrs":[{"target":["*"],"app":{%s}}]}`, "example.com/", `[]`},
+		"nodeAttrs/*/app/*/*":            {`{"nodeAttrs":[{"target":["*"],"app":{"example.com/cap":[{%s}]}}]}`, "", `1`},
 		"autoApprovers/routes":           {`{"autoApprovers":{"routes":{%s}}}`, "", `[]`},
 		"derpMap/HomeParams/RegionScore": {`{"derpMap":{"HomeParams":{"RegionScore":{%s}}}}`, "", `1`},
 		"derpMap/Regions":                {`{"derpMap":{"Regions":{%s}}}`, "", `null`},
@@ -579,7 +581,7 @@ func TestExplainPlacesDuplicateKeys(t *testing.T) {
 
 	// The maps of the policy, by the JSON names of the fields on the way,
 	// and the payload objects, which no type of the policy reads.
-	paths := []string{"grants/*/app/*/*"}
+	paths := []string{"grants/*/app/*/*", "nodeAttrs/*/app/*/*"}
 	seen := map[reflect.Type]bool{}
 
 	var walk func(rt reflect.Type, path []string)
