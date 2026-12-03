@@ -304,8 +304,9 @@ domains through designated connector nodes. This is useful for reaching internal
 reachable from certain nodes in your tailnet.
 
 App connectors are configured exactly as they are in Tailscale: through the [`app`](#node-attributes) field of a
-`nodeAttrs` entry, using the `tailscale.com/app-connectors` capability. The `target` selects which nodes receive the
-configuration; a connector node must also be started with `tailscale set --advertise-connector`.
+`nodeAttrs` entry, using the `tailscale.com/app-connectors` capability. The `target` selects the nodes that receive the
+configuration: the connectors and the nodes that use them. A connector node must also be started with
+`tailscale set --advertise-connector`.
 
 ```json title="policy.json"
 {
@@ -314,7 +315,7 @@ configuration; a connector node must also be started with `tailscale set --adver
   },
   "nodeAttrs": [
     {
-      "target": ["tag:connector"],
+      "target": ["*"],
       "app": {
         "tailscale.com/app-connectors": [
           {
@@ -333,13 +334,14 @@ configuration; a connector node must also be started with `tailscale set --adver
 ### Configuration fields
 
 The objects under `tailscale.com/app-connectors` use Tailscale's [app connector
-attribute](https://tailscale.com/kb/1281/app-connectors) format. Headscale passes them through unmodified; the connector
-client interprets them.
+attribute](https://tailscale.com/kb/1281/app-connectors) format. Headscale passes them through unmodified to the targeted
+nodes and reads `connectors` and `domains` to route the other targeted nodes' DNS queries (see [How it
+works](#how-it-works)).
 
 | Field | Required | Description |
 |-------|----------|-------------|
 | `name` | No | A human-readable name for this collection of domains. |
-| `connectors` | Yes | A list of tags (e.g. `tag:connector`) or `*` that identifies which nodes serve as connectors for these domains. Evaluated by the client. |
+| `connectors` | Yes | A list of tags (e.g. `tag:connector`) or `*` that identifies which nodes serve as connectors for these domains: an advertising node with one of the tags, or any advertising node for `*`. |
 | `domains` | Yes | Domain names to route through the connector. Supports wildcards like `*.example.com`. |
 | `routes` | No | Optional IP prefixes to advertise as routes, in addition to routes discovered dynamically from DNS. |
 
@@ -364,19 +366,31 @@ Without `autoApprovers`, each dynamically discovered route requires manual appro
 
 ### How it works
 
-1. Declare the app connector configuration in a `nodeAttrs` entry whose `target` selects the connector nodes.
+1. Declare the app connector configuration in a `nodeAttrs` entry whose `target` selects the connector nodes and the
+   nodes that should use them.
 2. Configure `autoApprovers` to auto-approve routes from your connector tags.
 3. Start the connector node with `tailscale set --advertise-connector`. It receives the domain configuration via the
    `tailscale.com/app-connectors` capability.
-4. The connector resolves a configured domain when it receives a DNS query for it, then advertises the resulting
-   addresses as routes. Traffic for those addresses is then routed through the connector.
+4. Headscale sends every other targeted node a DNS route for each configured domain to the connector's DNS-over-HTTPS
+   endpoint on its peer API (`http://<connector address>:<port>/dns-query`). Both `example.com` and `*.example.com`
+   route the name and all names below it. When several connectors serve a domain, the route lists each of them.
+5. The connector answers those queries and advertises the addresses it sees as routes. Traffic for those addresses is
+   then routed through the connector.
 
-!!! warning "Current limitations"
+A domain gets a DNS route only while one of its connectors is online, visible to the node and advertising
+(`--advertise-connector`); otherwise it resolves like any other name. A connector does not route the domains it serves
+itself. Nodes that use a connector must accept the DNS configuration from Headscale (`--accept-dns`, the default).
 
-    Headscale delivers the connector configuration, but does not yet tell clients to send DNS queries for the
-    configured domains to the connector, so dynamic domain discovery does not happen on its own. Prefixes listed
-    in `routes` are advertised as soon as the connector receives its configuration and work today. Tracked in
-    [#1651](https://github.com/juanfont/headscale/issues/1651).
+A connector answers DNS queries only from nodes that may reach "the internet" on port 53. Headscale adds that rule to
+the connector's packet filter for the targeted nodes; no ACL entry is needed for it.
+
+### Choosing which nodes use a connector
+
+The `target` decides which nodes send their DNS queries for the domains to the connector. Which nodes use the routes
+the connector advertises is decided by the policy, as for any subnet router: a node gets a route only if an ACL or grant
+lets it reach it. To turn a connector on for some nodes only, give the routes to those nodes and keep the other rules
+from covering them. Note that a `*` source includes every approved route, so `{"src": ["*"], "dst": ["*:*"]}` hands
+the connector's routes to every node.
 
 ### Example: multiple connectors
 
@@ -386,9 +400,12 @@ Without `autoApprovers`, each dynamically discovered route requires manual appro
     "tag:web-connector": ["admin@"],
     "tag:db-connector": ["admin@"]
   },
+  "groups": {
+    "group:dba": ["alice@"]
+  },
   "nodeAttrs": [
     {
-      "target": ["tag:web-connector"],
+      "target": ["tag:web-connector", "autogroup:member"],
       "app": {
         "tailscale.com/app-connectors": [
           {
@@ -400,7 +417,7 @@ Without `autoApprovers`, each dynamically discovered route requires manual appro
       }
     },
     {
-      "target": ["tag:db-connector"],
+      "target": ["tag:db-connector", "group:dba"],
       "app": {
         "tailscale.com/app-connectors": [
           {

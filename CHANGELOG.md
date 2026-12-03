@@ -1348,6 +1348,7 @@ Every option below is under `services.headscale`.
 - `derp.paths` files may set `homeparams.regionscore` to make clients prefer or avoid DERP regions. [#2932](https://github.com/juanfont/headscale/pull/2932)
 - The policy accepts a `derpMap` that adds or removes DERP regions, with the rules and error messages of Tailscale SaaS. [#2932](https://github.com/juanfont/headscale/pull/2932)
 - `nodeAttrs` accepts an `app` field for valued capabilities, delivering [App Connector](./docs/ref/policy.md#app-connectors) configuration via `tailscale.com/app-connectors` [#3121](https://github.com/juanfont/headscale/pull/3121)
+- App connectors work end to end: nodes the `nodeAttrs` target selects get DNS routes that send the configured domains to the connectors' peer API while a connector is online and advertising, and connectors accept those queries from them. [#1651](https://github.com/juanfont/headscale/issues/1651)
 - Headscale uses less CPU on large tailnets when node tags, owners, IPs or routes change. [#3501](https://github.com/juanfont/headscale/pull/3501)
 - `POST /api/v1/node/backfillips` sends the new IPs to connected clients. The `headscale nodes backfillips` command is removed (see "CLI redesigned"). [#3501](https://github.com/juanfont/headscale/pull/3501)
 - A registration request from a client below the minimum supported version is rejected before it can log a node out, use a pre-auth key or start a login. [#3519](https://github.com/juanfont/headscale/pull/3519)
