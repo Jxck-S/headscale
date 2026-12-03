@@ -326,6 +326,12 @@ func (m *mapper) policyChangeResponse(
 		WithSSHPolicy().
 		WithSelfNode()
 
+	// Which app connectors are online and visible decides the node's DNS
+	// routes, and both can change with the policy.
+	if hasAppConnectors(m.state.NodeCapMap(nodeID)) {
+		builder.WithDNSConfig()
+	}
+
 	// Send remaining peers in PeersChanged - their AllowedIPs may have
 	// changed due to the policy update (e.g., different routes allowed).
 	// Cross-user peers must also carry their user profile, otherwise the

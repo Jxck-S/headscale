@@ -194,7 +194,14 @@ func (b *MapResponseBuilder) WithDNSConfig() *MapResponseBuilder {
 		return b
 	}
 
-	b.resp.DNSConfig = generateDNSConfig(b.mapper.cfg, node, b.mapper.state.NodeCapMap(node.ID()))
+	capMap := b.mapper.state.NodeCapMap(node.ID())
+	b.resp.DNSConfig = generateDNSConfig(b.mapper.cfg, node, capMap)
+
+	if hasAppConnectors(capMap) {
+		b.resp.DNSConfig = withAppConnectorRoutes(
+			b.resp.DNSConfig, node, capMap, b.mapper.state.ListPeers(node.ID()),
+		)
+	}
 
 	return b
 }
