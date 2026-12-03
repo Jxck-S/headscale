@@ -549,6 +549,12 @@ func (pm *PolicyManager) NodeNeedsPeerRecompute(node types.NodeView) bool {
 		return true
 	}
 
+	// Peers send an app connector's domains to it only while it is
+	// online (see the mapper's DNS routes).
+	if IsAppConnector(node) {
+		return true
+	}
+
 	pm.mu.RLock()
 	defer pm.mu.RUnlock()
 
@@ -1338,7 +1344,15 @@ func (pm *PolicyManager) FilterForNode(node types.NodeView) ([]tailcfg.FilterRul
 	pm.mu.RLock()
 	defer pm.mu.RUnlock()
 
-	return pm.filterForNodeLocked(node), nil
+	rules := pm.filterForNodeLocked(node)
+
+	// Not cached with the rest: it depends on the node's own Hostinfo,
+	// which changes without a policy update.
+	if r := pm.appConnectorDNSRuleLocked(node); r != nil {
+		rules = append(slices.Clip(rules), *r)
+	}
+
+	return rules, nil
 }
 
 // MatchersForNode returns the matchers that filter the routes a node sees.

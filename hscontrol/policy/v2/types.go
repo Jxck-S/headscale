@@ -154,10 +154,10 @@ func (p *Policy) malformedNextDNSAttrs() []string {
 	return bad
 }
 
-// appConnectorsCap carries app connector configuration in a nodeAttrs "app"
+// AppConnectorsCap carries app connector configuration in a nodeAttrs "app"
 // block. Tailscale does not export the name, see
 // [tailscale.com/types/appctype].
-const appConnectorsCap = nodecap.Cap("tailscale.com/app-connectors")
+const AppConnectorsCap = nodecap.Cap("tailscale.com/app-connectors")
 
 // nodeAttrAppCapAllowlist contains the tailscale.com valued node capabilities
 // headscale can deliver through a nodeAttrs "app" block. A tailscale.com
@@ -166,7 +166,7 @@ const appConnectorsCap = nodecap.Cap("tailscale.com/app-connectors")
 // server-side machinery behind it does not exist. Capabilities outside the
 // tailscale.com domain are operator-defined and pass through.
 var nodeAttrAppCapAllowlist = map[nodecap.Cap]bool{
-	appConnectorsCap: true, // see docs/ref/policy.md#app-connectors
+	AppConnectorsCap: true, // see docs/ref/policy.md#app-connectors
 }
 
 // nodeAttrUnsupportedCaps lists caps that headscale parses but cannot act on
