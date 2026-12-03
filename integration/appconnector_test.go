@@ -106,7 +106,7 @@ func TestAppConnectorBasic(t *testing.T) {
 
 	// Create a tagged node with tag:connector using PreAuthKey (tags-as-identity)
 	taggedKey, err := scenario.CreatePreAuthKeyWithTags(
-		mustParseID(userMap["user1"].Id), false, false, []string{"tag:connector"},
+		userMap["user1"].GetId(), false, false, []string{"tag:connector"},
 	)
 	require.NoError(t, err)
 
@@ -246,7 +246,7 @@ func TestAppConnectorNonMatchingTag(t *testing.T) {
 
 	// Create a node with tag:other (not tag:connector)
 	taggedKey, err := scenario.CreatePreAuthKeyWithTags(
-		mustParseID(userMap["user1"].Id), false, false, []string{"tag:other"},
+		userMap["user1"].GetId(), false, false, []string{"tag:other"},
 	)
 	require.NoError(t, err)
 
