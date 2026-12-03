@@ -93,10 +93,10 @@ var (
 	ErrNodeAttrAppCapUnsupported    = errors.New("nodeAttrs app capability in the tailscale.com domain is not supported by headscale")
 )
 
-// appConnectorsCap carries app connector configuration in a nodeAttrs "app"
+// AppConnectorsCap carries app connector configuration in a nodeAttrs "app"
 // block. Tailscale does not export the name, see
 // [tailscale.com/types/appctype].
-const appConnectorsCap = tailcfg.NodeCapability("tailscale.com/app-connectors")
+const AppConnectorsCap = tailcfg.NodeCapability("tailscale.com/app-connectors")
 
 // nodeAttrAppCapAllowlist contains the tailscale.com valued node capabilities
 // headscale can deliver through a nodeAttrs "app" block. A tailscale.com
@@ -105,7 +105,7 @@ const appConnectorsCap = tailcfg.NodeCapability("tailscale.com/app-connectors")
 // server-side machinery behind it does not exist. Capabilities outside the
 // tailscale.com domain are operator-defined and pass through.
 var nodeAttrAppCapAllowlist = map[tailcfg.NodeCapability]bool{
-	appConnectorsCap: true, // see docs/ref/policy.md#app-connectors
+	AppConnectorsCap: true, // see docs/ref/policy.md#app-connectors
 }
 
 // nodeAttrUnsupportedCaps lists caps that headscale parses but cannot act on
