@@ -2771,8 +2771,9 @@ func (s *State) HandleNodeFromPreAuthKey(
 		Msg("Registering node with pre-auth key")
 
 	var (
-		finalNode types.NodeView
-		keysOnly  bool
+		finalNode   types.NodeView
+		keysOnly    bool
+		appcChanged bool
 	)
 
 	// If this node exists for this user, update the node in place. For a
@@ -2953,6 +2954,7 @@ func (s *State) HandleNodeFromPreAuthKey(
 
 		finalNode = updatedNodeView
 		keysOnly = onlyKeysChanged(before, updatedNodeView, time.Now())
+		appcChanged = appConnectorChanged(before.Hostinfo(), updatedNodeView.Hostinfo())
 	} else {
 		// Node does not exist for this user with this machine key.
 		// For a user-owned key, check whether the machine key is already held
@@ -3044,7 +3046,10 @@ func (s *State) HandleNodeFromPreAuthKey(
 		return finalNode, change.NodeAdded(finalNode.ID()), fmt.Errorf("updating policy manager nodes: %w", err)
 	}
 
-	policyChanged := !usersChange.IsEmpty() || !nodesChange.IsEmpty()
+	// Peers' app connector DNS routes follow whether the node advertises as
+	// a connector and where its peerapi listens. The relogin stored the
+	// Hostinfo, so no later MapRequest shows the change.
+	policyChanged := !usersChange.IsEmpty() || !nodesChange.IsEmpty() || appcChanged
 
 	return finalNode, reauthChange(finalNode, keysOnly, policyChanged), nil
 }
@@ -3354,6 +3359,8 @@ func (s *State) UpdateNodeFromMapRequest(id types.NodeID, req tailcfg.MapRequest
 			!hostinfoEqual(currentNode.Hostinfo, newHostinfo)
 		delta.peerHostinfoChanged = newHostinfo != nil &&
 			!peerHostinfoEqual(currentNode.Hostinfo.View(), newHostinfo.View())
+		delta.appConnectorChanged = newHostinfo != nil &&
+			appConnectorChanged(currentNode.Hostinfo.View(), newHostinfo.View())
 		delta.dnsMetadataChanged = newHostinfo != nil &&
 			(currentNode.Hostinfo == nil ||
 				currentNode.Hostinfo.Hostname != newHostinfo.Hostname ||
@@ -3534,6 +3541,13 @@ func (s *State) UpdateNodeFromMapRequest(id types.NodeID, req tailcfg.MapRequest
 				return change.Change{}, fmt.Errorf("updating policy manager after node save: %w", err)
 			}
 		}
+	}
+
+	// Peers' DNS routes for an app connector's domains follow whether it
+	// advertises and where its peerapi listens; a policy change carries
+	// them (see the mapper's policyChangeResponse).
+	if delta.appConnectorChanged {
+		policyChange = policyChange.Merge(change.PolicyChange())
 	}
 
 	if !policyChange.IsEmpty() {

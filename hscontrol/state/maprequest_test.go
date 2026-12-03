@@ -1066,3 +1066,48 @@ func TestBuildMapRequestChangeResponse(t *testing.T) {
 		})
 	}
 }
+
+// TestAppConnectorChanged verifies which Hostinfo changes rebuild peers'
+// app connector DNS routes: advertising starting or stopping, and a
+// connector's peerapi ports moving. Anything else, and any change on a node
+// that is not a connector, does not.
+func TestAppConnectorChanged(t *testing.T) {
+	t.Parallel()
+
+	hi := func(connector bool, port4, port6 uint16, hostname string) tailcfg.HostinfoView {
+		h := &tailcfg.Hostinfo{Hostname: hostname}
+		if connector {
+			h.AppConnector.Set(true)
+		}
+
+		h.Services = []tailcfg.Service{
+			{Proto: tailcfg.TCP, Port: 22},
+			{Proto: tailcfg.PeerAPI4, Port: port4},
+			{Proto: tailcfg.PeerAPI6, Port: port6},
+		}
+
+		return h.View()
+	}
+
+	tests := []struct {
+		name     string
+		old, new tailcfg.HostinfoView
+		want     bool
+	}{
+		{"starts advertising", hi(false, 1, 2, "a"), hi(true, 1, 2, "a"), true},
+		{"stops advertising", hi(true, 1, 2, "a"), hi(false, 1, 2, "a"), true},
+		{"connector peerapi4 moves", hi(true, 1, 2, "a"), hi(true, 3, 2, "a"), true},
+		{"connector peerapi6 moves", hi(true, 1, 2, "a"), hi(true, 1, 3, "a"), true},
+		{"connector renamed", hi(true, 1, 2, "a"), hi(true, 1, 2, "b"), false},
+		{"non-connector peerapi moves", hi(false, 1, 2, "a"), hi(false, 3, 4, "a"), false},
+		{"first Hostinfo of a connector", tailcfg.HostinfoView{}, hi(true, 1, 2, "a"), true},
+		{"first Hostinfo of a client", tailcfg.HostinfoView{}, hi(false, 1, 2, "a"), false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, appConnectorChanged(tt.old, tt.new))
+		})
+	}
+}
