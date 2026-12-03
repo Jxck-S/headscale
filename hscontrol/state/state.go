@@ -4919,6 +4919,13 @@ func (s *State) approveRoutesAfterRegistration(
 	before, node types.NodeView,
 	c change.Change,
 ) (types.NodeView, change.Change, error) {
+	// Peers' app connector DNS routes follow whether the node advertises as
+	// a connector and where its peerapi listens. The registration stored
+	// the Hostinfo, so no later MapRequest shows the change.
+	if before.Valid() && appConnectorChanged(before.Hostinfo(), node.Hostinfo()) {
+		c = c.Merge(change.PolicyChange())
+	}
+
 	if registrationPreservesRouteInputs(before, node) {
 		return node, c, nil
 	}
@@ -5600,6 +5607,8 @@ func (s *State) UpdateNodeFromMapRequest(id types.NodeID, req tailcfg.MapRequest
 			!hostinfoEqual(currentNode.Hostinfo, newHostinfo)
 		delta.peerHostinfoChanged = newHostinfo != nil &&
 			!peerHostinfoEqual(currentNode.Hostinfo.View(), newHostinfo.View())
+		delta.appConnectorChanged = newHostinfo != nil &&
+			appConnectorChanged(currentNode.Hostinfo.View(), newHostinfo.View())
 		delta.dnsMetadataChanged = dnsMetadataChanged(currentNode.Hostinfo, newHostinfo)
 		delta.capVerChanged = currentNode.CapVer != req.Version
 		currentNode.CapVer = req.Version
@@ -5718,6 +5727,13 @@ func (s *State) UpdateNodeFromMapRequest(id types.NodeID, req tailcfg.MapRequest
 				return nodeWriteFailed(id, policyChange.Merge(nodeRouteChange)), fmt.Errorf("updating policy manager after node save: %w", err)
 			}
 		}
+	}
+
+	// Peers' DNS routes for an app connector's domains follow whether it
+	// advertises and where its peerapi listens; a policy change carries
+	// them (see the mapper's policyChangeResponse).
+	if delta.appConnectorChanged {
+		policyChange = policyChange.Merge(change.PolicyChange())
 	}
 
 	if !policyChange.IsEmpty() {

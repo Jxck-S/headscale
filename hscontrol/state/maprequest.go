@@ -37,6 +37,12 @@ type mapRequestDelta struct {
 	// changed (see [peerHostinfoEqual]). Only that forces a whole-node resend.
 	peerHostinfoChanged bool
 
+	// appConnectorChanged reports whether the node started or stopped
+	// advertising as an app connector, or an app connector's peerapi
+	// moved. Peers route the connector's domains to that peerapi, so their
+	// DNS configuration must be rebuilt (see [appConnectorChanged]).
+	appConnectorChanged bool
+
 	// capVerChanged reports whether the client's capability version
 	// changed. Peers read it as [tailcfg.Node.Cap], so it forces a
 	// whole-node resend.
@@ -189,4 +195,40 @@ func netInfoEqualIgnoringDERP(old, current *tailcfg.NetInfo) bool {
 	currentCopy.PreferredDERP = 0
 
 	return oldCopy.BasicallyEqual(&currentCopy)
+}
+
+// appConnectorChanged reports whether old and current differ in what peers
+// derive their app connector DNS routes from: whether the node advertises
+// as a connector and, while it does, its peerapi services.
+func appConnectorChanged(old, current tailcfg.HostinfoView) bool {
+	isConnector := func(hi tailcfg.HostinfoView) bool {
+		return hi.Valid() && hi.AppConnector().EqualBool(true)
+	}
+
+	was, is := isConnector(old), isConnector(current)
+	if was != is {
+		return true
+	}
+
+	if !is {
+		return false
+	}
+
+	// The port of each peerapi service, which is all a peer's route uses.
+	peerAPI := func(hi tailcfg.HostinfoView) [2]uint16 {
+		var ports [2]uint16
+
+		for _, s := range hi.Services().All() {
+			switch s.Proto { //nolint:exhaustive // only the peerapi ports matter
+			case tailcfg.PeerAPI4:
+				ports[0] = s.Port
+			case tailcfg.PeerAPI6:
+				ports[1] = s.Port
+			}
+		}
+
+		return ports
+	}
+
+	return peerAPI(old) != peerAPI(current)
 }
