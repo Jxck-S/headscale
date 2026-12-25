@@ -256,3 +256,145 @@ fine-grained configuration instead.
 
 [^2]: Other key-only node attributes can be used as well. Find them in the client source code with `grep -E '^\s+NodeAttr\w+' tailcfg/tailcfg.go` or by using [GitHub code search (requires
     login)](https://github.com/search?q=repo%3Atailscale%2Ftailscale%20language%3Ago%20path%3Atailcfg%2Ftailcfg.go%20symbol%3A%2FNodeAttr%5Cw%2B%2F&type=code).
+
+## App Connectors
+
+Headscale supports [App Connectors](https://tailscale.com/kb/1281/app-connectors), which route traffic for specific
+domains through designated connector nodes. This is useful for reaching internal applications or services that are only
+reachable from certain nodes in your tailnet.
+
+App connectors are configured exactly as they are in Tailscale: through the [`app`](#node-attributes) field of a
+`nodeAttrs` entry, using the `tailscale.com/app-connectors` capability. The `target` selects the nodes that receive the
+configuration: the connectors and the nodes that use them. A connector node must also be started with
+`tailscale set --advertise-connector`.
+
+```json title="policy.json"
+{
+  "tagOwners": {
+    "tag:connector": ["admin@"]
+  },
+  "nodeAttrs": [
+    {
+      "target": ["*"],
+      "app": {
+        "tailscale.com/app-connectors": [
+          {
+            "name": "Internal Apps",
+            "connectors": ["tag:connector"],
+            "domains": ["internal.example.com", "*.corp.example.com"],
+            "routes": ["10.0.0.0/8"]
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+### Configuration fields
+
+The objects under `tailscale.com/app-connectors` use Tailscale's [app connector
+attribute](https://tailscale.com/kb/1281/app-connectors) format. Headscale passes them through unmodified to the targeted
+nodes and reads `connectors` and `domains` to route the other targeted nodes' DNS queries (see [How it
+works](#how-it-works)).
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `name` | No | A human-readable name for this collection of domains. |
+| `connectors` | Yes | A list of tags (e.g. `tag:connector`) or `*` that identifies which nodes serve as connectors for these domains: an advertising node with one of the tags, or any advertising node for `*`. |
+| `domains` | Yes | Domain names to route through the connector. Supports wildcards like `*.example.com`. |
+| `routes` | No | Optional IP prefixes to advertise as routes, in addition to routes discovered dynamically from DNS. |
+
+### Auto-approving routes
+
+App connectors work as dynamic subnet routers under the hood. When a connector resolves DNS for a configured domain, it
+advertises the resulting IP addresses as subnet routes. For these routes to take effect automatically, configure
+`autoApprovers` to approve routes from the connector nodes:
+
+```json title="policy.json"
+{
+  "autoApprovers": {
+    "routes": {
+      "0.0.0.0/0": ["tag:connector"],
+      "::/0": ["tag:connector"]
+    }
+  }
+}
+```
+
+Without `autoApprovers`, each dynamically discovered route requires manual approval.
+
+### How it works
+
+1. Declare the app connector configuration in a `nodeAttrs` entry whose `target` selects the connector nodes and the
+   nodes that should use them.
+2. Configure `autoApprovers` to auto-approve routes from your connector tags.
+3. Start the connector node with `tailscale set --advertise-connector`. It receives the domain configuration via the
+   `tailscale.com/app-connectors` capability.
+4. Headscale sends every other targeted node a DNS route for each configured domain to the connector's DNS-over-HTTPS
+   endpoint on its peer API (`http://<connector address>:<port>/dns-query`). Both `example.com` and `*.example.com`
+   route the name and all names below it. When several connectors serve a domain, the route lists each of them.
+5. The connector answers those queries and advertises the addresses it sees as routes. Traffic for those addresses is
+   then routed through the connector.
+
+A domain gets a DNS route only while one of its connectors is online, visible to the node and advertising
+(`--advertise-connector`); otherwise it resolves like any other name. A connector does not route the domains it serves
+itself. Nodes that use a connector must accept the DNS configuration from Headscale (`--accept-dns`, the default).
+
+A connector answers DNS queries only from nodes that may reach "the internet" on port 53. Headscale adds that rule to
+the connector's packet filter for the targeted nodes; no ACL entry is needed for it.
+
+### Choosing which nodes use a connector
+
+The `target` decides which nodes send their DNS queries for the domains to the connector. Which nodes use the routes
+the connector advertises is decided by the policy, as for any subnet router: a node gets a route only if an ACL or grant
+lets it reach it. To turn a connector on for some nodes only, give the routes to those nodes and keep the other rules
+from covering them. Note that a `*` source includes every approved route, so `{"src": ["*"], "dst": ["*:*"]}` hands
+the connector's routes to every node.
+
+### Example: multiple connectors
+
+```json title="policy.json"
+{
+  "tagOwners": {
+    "tag:web-connector": ["admin@"],
+    "tag:db-connector": ["admin@"]
+  },
+  "groups": {
+    "group:dba": ["alice@"]
+  },
+  "nodeAttrs": [
+    {
+      "target": ["tag:web-connector", "autogroup:member"],
+      "app": {
+        "tailscale.com/app-connectors": [
+          {
+            "name": "Web Applications",
+            "connectors": ["tag:web-connector"],
+            "domains": ["*.internal.example.com", "dashboard.corp.example.com"]
+          }
+        ]
+      }
+    },
+    {
+      "target": ["tag:db-connector", "group:dba"],
+      "app": {
+        "tailscale.com/app-connectors": [
+          {
+            "name": "Database Access",
+            "connectors": ["tag:db-connector"],
+            "domains": ["db.internal.example.com"],
+            "routes": ["10.20.30.0/24"]
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+[^1]: Headscale also allows to store the policy in the database. This is typically only required in case a [web
+    interface](integration/web-ui.md) is used.
+
+[^2]: Other key-only node attributes can be used as well. Find them in the client source code with `grep -E '^\s+NodeAttr\w+' tailcfg/tailcfg.go` or by using [GitHub code search (requires
+    login)](https://github.com/search?q=repo%3Atailscale%2Ftailscale%20language%3Ago%20path%3Atailcfg%2Ftailcfg.go%20symbol%3A%2FNodeAttr%5Cw%2B%2F&type=code).
